@@ -9,18 +9,14 @@ module Plugin::Portal
 
     # tiltしたpixbufを作成するDeferredを返す
     def download_pixbuf(width:, height:)
-      canvas = Gdk::Rectangle.new(0, 0, width, height)
-      head_rect = Gdk::Rectangle.new(0, 0, canvas.width * 0.9, canvas.height * 0.9)
-      tail_rect = Gdk::Rectangle.new(0, 0, canvas.width * 0.65, canvas.height * 0.65)
-      head_rect.x = canvas.width - head_rect.width
-      head_rect.y = canvas.height - head_rect.height
+      head_width, head_height = (width * 0.9).to_i, (height * 0.9).to_i
 
       Delayer::Deferred.when(
-        head.download_pixbuf(width: head_rect.width, height: head_rect.height),
-        tail.download_pixbuf(width: tail_rect.width, height: tail_rect.height)
+        head.download_pixbuf(width: head_width, height: head_height),
+        tail.download_pixbuf(width: (width * 0.65).to_i, height: (height * 0.65).to_i)
       ).next{|head_pixbuf, tail_pixbuf|
-        pm = Gdk::Pixmap.new(nil, width, height, Gdk::Visual.system.depth)
-        context = pm.create_cairo_context
+        surface = Cairo::ImageSurface.new(Cairo::FORMAT_ARGB32, width, height)
+        context = Cairo::Context.new(surface)
         # 背景色
         context.save do
           context.set_source_rgb(1.0, 1.0, 1.0)
@@ -29,31 +25,23 @@ module Plugin::Portal
         end
         # 2つ目以降のアカウントのアイコン
         context.save do
-          context.translate(tail_rect.x, tail_rect.y)
           context.set_source_pixbuf(tail_pixbuf)
           context.paint
         end
         # 1つめのアカウントのアイコン
         # 正方形の左上が少し欠けた五角形で切り取る
         context.save do
-          context.translate(head_rect.x, head_rect.y)
-          context.append_path(
-            Cairo::Path.new.tap{|path|
-              path.line_to(head_rect.x + head_rect.width * 0.25,
-                           head_rect.y)
-              path.line_to(head_rect.width,
-                           head_rect.y)
-              path.line_to(head_rect.width,
-                           head_rect.height)
-              path.line_to(head_rect.x,
-                           head_rect.height)
-              path.line_to(head_rect.x,
-                           head_rect.y + head_rect.height * 0.25)
-            })
+          context.translate(width - head_width, height - head_height)
+          context.move_to(head_width * 0.25, 0)
+          context.line_to(head_width, 0)
+          context.line_to(head_width, head_height)
+          context.line_to(0, head_height)
+          context.line_to(0, head_height * 0.25)
+          context.close_path
           context.set_source_pixbuf(head_pixbuf)
           context.fill
         end
-        GdkPixbuf::Pixbuf.from_drawable(nil, pm, 0, 0, width, height)
+        surface.to_pixbuf
       }
     end
 
