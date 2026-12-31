@@ -48,11 +48,15 @@ Plugin.create :portal do
   end
 
   def connect_to_parallel_world(yielder, name, models, optional, selected_portal)
-    Enumerator.new{|fallback|
-      Plugin.filtering(:search_spell, fallback, name, [selected_portal.world, *models], optional)
-    }.each{|spell|
-      yielder << Plugin::Portal::CursedSpell.new(spell, portal: selected_portal)
-    }
+    # Worldが削除された直後は、このPortalもまだ残っていることがある
+    world = selected_portal.world
+    if world
+      Enumerator.new{|fallback|
+        Plugin.filtering(:search_spell, fallback, name, [world, *models], optional)
+      }.each{|spell|
+        yielder << Plugin::Portal::CursedSpell.new(spell, portal: selected_portal)
+      }
+    end
     if selected_portal.next_portal
       connect_to_parallel_world(yielder, name, models, optional, selected_portal.next_portal)
     end
